@@ -1,0 +1,5 @@
+{
+    "kiroAgent.configureMCP": "Disabled",
+    "html.validate.scripts": false,
+    "javascript.validate.enable": false
+}

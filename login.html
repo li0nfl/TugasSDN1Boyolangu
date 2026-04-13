@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Login — Pengingat Tugas Sekolah</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: { extend: { fontFamily: { sans: ['Plus Jakarta Sans','sans-serif'] },
+    colors: { accent: '#e85d2f', border: '#d4ccc0', muted: '#8a8070', paper: '#f5f0e8' } } }
+}
+</script>
+<style>
+  body { background-color: #f5f0e8; font-family: 'Plus Jakarta Sans', sans-serif; }
+</style>
+</head>
+<body class="min-h-screen flex items-center justify-center px-4">
+
+<div class="w-full max-w-sm">
+  <!-- Logo -->
+  <div class="text-center mb-8">
+    <div class="text-5xl mb-3">📚</div>
+    <h1 class="text-xl font-bold text-gray-800">Pengingat Tugas Sekolah</h1>
+    <p class="text-sm text-muted mt-1">Portal Admin & Guru</p>
+  </div>
+
+  <!-- Card -->
+  <div class="bg-white rounded-2xl border border-border shadow-sm p-8">
+    <h2 class="text-base font-bold text-gray-800 mb-6">Masuk ke Akun</h2>
+
+    <form id="loginForm" novalidate class="flex flex-col gap-4">
+      <!-- Username -->
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Username</label>
+        <input id="username" type="text" autofocus autocomplete="username"
+          placeholder="Username"
+          class="border border-border rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+      </div>
+
+      <!-- Password -->
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Password</label>
+        <div class="relative">
+          <input id="password" type="password" autocomplete="current-password"
+            placeholder="Password"
+            class="w-full border border-border rounded-lg px-3 py-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+          <button type="button" onclick="togglePwd()" tabindex="-1"
+            class="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-gray-600">
+            <svg id="eyeIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Error -->
+      <p id="loginError" class="text-red-500 text-xs min-h-[1rem]"></p>
+
+      <!-- Submit -->
+      <button id="btnLogin" type="submit"
+        class="w-full bg-accent hover:bg-orange-600 text-white font-semibold py-2.5 rounded-xl transition text-sm">
+        Masuk
+      </button>
+    </form>
+
+    <p class="text-center text-xs text-muted mt-5">
+      Masuk sebagai Admin atau Guru<br/>
+      <span class="text-gray-400">(Akun dibuat oleh administrator)</span>
+    </p>
+  </div>
+</div>
+
+<script src="/shared/api.js"></script>
+<script src="/shared/auth.js"></script>
+<script>
+// Redirect if already logged in
+(function() {
+  const session = getSession();
+  if (session) {
+    window.location.href = session.role === "admin" ? "/admin/index.html" : "/guru/index.html";
+  }
+})();
+
+function togglePwd() {
+  const inp = document.getElementById("password");
+  inp.type = inp.type === "password" ? "text" : "password";
+}
+
+function setLoginState(state, msg = "") {
+  const btn = document.getElementById("btnLogin");
+  const errEl = document.getElementById("loginError");
+  if (state === "loading") {
+    btn.disabled = true;
+    btn.textContent = "Masuk...";
+    errEl.textContent = "";
+  } else if (state === "error") {
+    btn.disabled = false;
+    btn.textContent = "Masuk";
+    errEl.textContent = "⚠️ " + msg;
+  } else {
+    btn.disabled = false;
+    btn.textContent = "Masuk";
+  }
+}
+
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = document.getElementById("username").value.trim();
+  const password = document.getElementById("password").value;
+  if (!username || !password) {
+    setLoginState("error", "Username dan password wajib diisi");
+    return;
+  }
+  setLoginState("loading");
+  try {
+    const result = await login(username, password);
+    if (result.success) {
+      const redirect = new URLSearchParams(location.search).get("redirect");
+      // Validate redirect to prevent open redirect
+      const safe = redirect && redirect.startsWith("/") && !redirect.startsWith("//");
+      window.location.href = safe ? redirect :
+        (result.user.role === "admin" ? "/admin/index.html" : "/guru/index.html");
+    } else {
+      setLoginState("error", result.error || "Login gagal");
+    }
+  } catch (err) {
+    setLoginState("error", "Gagal terhubung ke server");
+  }
+});
+</script>
+</body>
+</html>

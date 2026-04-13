@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard Guru — Pengingat Tugas Sekolah</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: { extend: {
+    fontFamily: { sans: ['Plus Jakarta Sans','sans-serif'], mono: ['DM Mono','monospace'] },
+    colors: { accent: '#e85d2f', sage: '#3d7a5c', border: '#d4ccc0', muted: '#8a8070', paper: '#f5f0e8' }
+  }}
+}
+</script>
+<style>
+  body { background-color: #f5f0e8; font-family: 'Plus Jakarta Sans', sans-serif; }
+  .toast { animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from{transform:translateX(100%);opacity:0} to{transform:translateX(0);opacity:1} }
+  .modal-backdrop { backdrop-filter: blur(2px); }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  select.inline-status { border:none; background:transparent; font-size:0.75rem; font-family:inherit; cursor:pointer; padding:2px 4px; border-radius:4px; }
+  tr.overdue { background-color: #fef2f2 !important; }
+  tr.due-soon { background-color: #fff7ed !important; }
+  .countdown { font-family: 'DM Mono', monospace; font-size: 0.68rem; }
+  .countdown-critical { color:#dc2626; font-weight:700; animation: blink 1s infinite; }
+  .countdown-warn { color:#d97706; font-weight:600; }
+  .countdown-ok { color:#6b7280; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .pulse-badge { animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.2)} }
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- HEADER -->
+<header class="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-border shadow-sm">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl">📚</span>
+      <div>
+        <h1 class="text-base font-bold text-gray-800 leading-tight">Pengingat Tugas Sekolah</h1>
+        <div id="guruInfo" class="text-xs text-muted"></div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <!-- Bell -->
+      <div class="relative">
+        <button id="bellBtn" onclick="toggleNotifPanel()" class="relative p-2 rounded-full hover:bg-gray-100 transition" aria-label="Notifikasi">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.437L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+          <span id="bellBadge" class="hidden pulse-badge absolute -top-1 -right-1 bg-accent text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">0</span>
+        </button>
+        <div id="notifPanel" class="hidden absolute right-0 top-12 w-72 bg-white border border-border rounded-xl shadow-xl z-50">
+          <div class="px-4 py-3 border-b border-border font-semibold text-sm text-gray-700">🔔 Tugas Mendekat</div>
+          <div id="notifList" class="max-h-64 overflow-y-auto divide-y divide-border"></div>
+        </div>
+      </div>
+      <button onclick="openAddModal()" class="bg-accent hover:bg-orange-600 text-white text-sm font-semibold px-3 py-2 rounded-lg transition">+ Tambah</button>
+      <button onclick="logout()" class="border border-border text-gray-600 text-sm font-semibold px-3 py-2 rounded-lg hover:bg-gray-50 transition">Logout</button>
+    </div>
+  </div>
+</header>
+
+<!-- SUMMARY CARDS -->
+<div class="max-w-7xl mx-auto px-4 pt-5 pb-2">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div class="bg-white rounded-xl border border-border p-4 shadow-sm"><div class="text-xs text-muted mb-1">Total</div><div id="cTotal" class="text-3xl font-bold text-gray-800">0</div></div>
+    <div class="bg-white rounded-xl border border-border p-4 shadow-sm"><div class="text-xs text-muted mb-1">Belum</div><div id="cBelum" class="text-3xl font-bold text-red-500">0</div></div>
+    <div class="bg-white rounded-xl border border-border p-4 shadow-sm"><div class="text-xs text-muted mb-1">Proses</div><div id="cProses" class="text-3xl font-bold text-yellow-500">0</div></div>
+    <div class="bg-white rounded-xl border border-border p-4 shadow-sm"><div class="text-xs text-muted mb-1">Selesai</div><div id="cSelesai" class="text-3xl font-bold text-sage">0</div></div>
+  </div>
+</div>
+
+<!-- FILTER BAR -->
+<div class="max-w-7xl mx-auto px-4 py-3">
+  <div class="bg-white border border-border rounded-xl p-3 flex flex-wrap gap-2 items-center shadow-sm">
+    <input id="fSearch" oninput="renderTable()" type="text" placeholder="🔍 Cari judul, deskripsi..." class="flex-1 min-w-[160px] text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/40" />
+    <select id="fStatus" onchange="renderTable()" class="text-sm border border-border rounded-lg px-3 py-2 bg-white focus:outline-none">
+      <option value="">Semua Status</option>
+      <option>Belum</option><option>Proses</option><option>Selesai</option>
+    </select>
+    <select id="fPrioritas" onchange="renderTable()" class="text-sm border border-border rounded-lg px-3 py-2 bg-white focus:outline-none">
+      <option value="">Semua Prioritas</option>
+      <option>Tinggi</option><option>Sedang</option><option>Rendah</option>
+    </select>
+  </div>
+</div>
+
+<!-- TABLE -->
+<div class="max-w-7xl mx-auto px-4 pb-8">
+  <div class="bg-white border border-border rounded-xl shadow-sm table-wrap">
+    <table class="w-full text-sm border-collapse">
+      <thead>
+        <tr class="bg-gray-50 border-b border-border text-xs text-muted uppercase tracking-wide">
+          <th class="px-3 py-3 text-left">No</th>
+          <th class="px-3 py-3 text-left">Mapel</th>
+          <th class="px-3 py-3 text-left">Judul</th>
+          <th class="px-3 py-3 text-left">Deskripsi</th>
+          <th class="px-3 py-3 text-left">Deadline</th>
+          <th class="px-3 py-3 text-left">Countdown</th>
+          <th class="px-3 py-3 text-left">Prioritas</th>
+          <th class="px-3 py-3 text-left">Status</th>
+          <th class="px-3 py-3 text-center">Notif</th>
+          <th class="px-3 py-3 text-center">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+    <div id="emptyState" class="hidden flex flex-col items-center justify-center py-16 text-muted">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-14 h-14 mb-3 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+      <p class="text-sm font-medium">Tidak ada tugas ditemukan</p>
+    </div>
+    <div id="loadingState" class="py-16 text-center text-sm text-muted">Memuat data...</div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toastContainer" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+<!-- ADD/EDIT MODAL -->
+<div id="taskModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40 px-4">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-border">
+      <h2 id="modalTitle" class="text-base font-bold text-gray-800">Tambah Tugas</h2>
+      <button onclick="closeModal()" class="text-muted hover:text-gray-700 text-xl">&times;</button>
+    </div>
+    <form id="taskForm" onsubmit="saveTask(event)" class="px-6 py-4 flex flex-col gap-4">
+      <input type="hidden" id="editId" />
+      <div class="grid grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1 col-span-2 sm:col-span-1">
+          <label class="text-xs font-semibold text-gray-600">Mata Pelajaran <span class="text-red-500">*</span></label>
+          <div id="mapelSingleWrap" class="flex flex-col gap-1">
+            <input id="fMapelInput" type="text" readonly class="border border-border rounded-lg px-3 py-2 text-sm bg-gray-50 text-gray-600" />
+          </div>
+          <div id="mapelSelectWrap" class="hidden">
+            <select id="fMapelSelect" class="w-full border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-accent/40"></select>
+          </div>
+        </div>
+        <div class="flex flex-col gap-1 col-span-2 sm:col-span-1">
+          <label class="text-xs font-semibold text-gray-600">Deadline <span class="text-red-500">*</span></label>
+          <input id="fDeadline" type="date" required class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Judul Tugas <span class="text-red-500">*</span></label>
+        <input id="fJudul" type="text" required class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Deskripsi</label>
+        <textarea id="fDeskripsi" rows="3" class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 resize-none"></textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Prioritas</label>
+          <select id="fPrioritasInput" class="border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-accent/40">
+            <option>Tinggi</option><option selected>Sedang</option><option>Rendah</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Status</label>
+          <select id="fStatusInput" class="border border-border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-accent/40">
+            <option selected>Belum</option><option>Proses</option><option>Selesai</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="text-xs font-semibold text-gray-600">Notifikasi</label>
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input id="fNotif" type="checkbox" class="sr-only peer" />
+          <div class="w-10 h-5 bg-gray-200 rounded-full peer peer-checked:bg-accent transition-all after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+        </label>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="closeModal()" class="flex-1 border border-border text-gray-600 text-sm font-semibold py-2 rounded-lg hover:bg-gray-50">Batal</button>
+        <button type="submit" id="saveBtn" class="flex-1 bg-accent hover:bg-orange-600 text-white text-sm font-semibold py-2 rounded-lg transition">Simpan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="/shared/api.js"></script>
+<script src="/shared/auth.js"></script>
+<script src="/guru/guru.js"></script>
+</body>
+</html>

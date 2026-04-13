@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pengingat Tugas Sekolah</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'], mono: ['DM Mono', 'monospace'] },
+      colors: {
+        paper: '#f5f0e8', accent: '#e85d2f', sage: '#3d7a5c',
+        border: '#d4ccc0', muted: '#8a8070'
+      }
+    }
+  }
+}
+</script>
+<style>
+  body { background-color: #f5f0e8; font-family: 'Plus Jakarta Sans', sans-serif; }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    opacity: 0.04;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  }
+  .toast { animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  .pulse-badge { animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  select.inline-status { border: none; background: transparent; font-size: 0.75rem; font-family: inherit; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+  .notif-panel { max-height: 360px; overflow-y: auto; }
+  .json-pre { font-family: 'DM Mono', monospace; font-size: 0.7rem; max-height: 128px; overflow-y: auto; }
+  tr.overdue { background-color: #fef2f2 !important; }
+  tr.due-soon { background-color: #fff7ed !important; }
+  .modal-backdrop { backdrop-filter: blur(2px); }
+  .input-error { border-color: #ef4444 !important; }
+  .input-error:focus { --tw-ring-color: rgba(239,68,68,0.3) !important; }
+  .countdown { font-family: 'DM Mono', monospace; font-size: 0.68rem; letter-spacing: 0.02em; }
+  .countdown-critical { color: #dc2626; font-weight: 700; }
+  .countdown-warn     { color: #d97706; font-weight: 600; }
+  .countdown-ok       { color: #6b7280; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .countdown-blink { animation: blink 1s infinite; }
+</style>
+</head>
+<body class="min-h-screen relative">
+
+<!-- HEADER -->
+<header class="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-border shadow-sm">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl">📚</span>
+      <h1 class="text-lg font-bold text-gray-800">Pengingat Tugas SDN 1 Boyolangu</h1>
+    </div>
+    <div class="flex items-center gap-3">
+      <!-- Bell -->
+      <div class="relative">
+        <button id="bellBtn" onclick="toggleNotifPanel()" class="relative p-2 rounded-full hover:bg-gray-100 transition" aria-label="Notifikasi">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.437L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+          <span id="bellBadge" class="hidden pulse-badge absolute -top-1 -right-1 bg-accent text-white text-xs font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">0</span>
+        </button>
+        <!-- Notif Panel -->
+        <div id="notifPanel" class="hidden absolute right-0 top-12 w-80 bg-white border border-border rounded-xl shadow-xl z-50">
+          <div class="px-4 py-3 border-b border-border font-semibold text-sm text-gray-700">🔔 Tugas Mendekat</div>
+          <div id="notifList" class="notif-panel divide-y divide-border"></div>
+        </div>
+      </div>
+      <button onclick="openAddModal()" class="bg-accent hover:bg-orange-600 text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1">
+        <span class="text-base leading-none">+</span> Tambah Tugas
+      </button>
+      <button onclick="toggleEventForm()" class="bg-white border border-border hover:bg-gray-50 text-gray-700 text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1">
+        🗓 Submit Event
+      </button>
+      <a id="headerLoginBtn" href="/login.html" class="bg-white border border-border hover:bg-gray-50 text-gray-600 text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-1">
+        🔑 <span id="headerLoginLabel">Login Staff</span>
+      </a>
+    </div>
+  </div>
+</header>
+
+<!-- SUMMARY CARDS -->
+<div class="max-w-7xl mx-auto px-4 pt-5 pb-2">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div class="bg-white rounded-xl border border-border p-4 flex flex-col gap-1 shadow-sm">
+      <span class="text-xs text-muted font-medium uppercase tracking-wide">Total</span>
+      <span id="cTotal" class="text-3xl font-bold text-gray-800">0</span>
+    </div>
+    <div class="bg-white rounded-xl border border-border p-4 flex flex-col gap-1 shadow-sm">
+      <span class="text-xs text-muted font-medium uppercase tracking-wide">Belum</span>
+      <span id="cBelum" class="text-3xl font-bold text-red-500">0</span>
+    </div>
+    <div class="bg-white rounded-xl border border-border p-4 flex flex-col gap-1 shadow-sm">
+      <span class="text-xs text-muted font-medium uppercase tracking-wide">Proses</span>
+      <span id="cProses" class="text-3xl font-bold text-yellow-500">0</span>
+    </div>
+    <div class="bg-white rounded-xl border border-border p-4 flex flex-col gap-1 shadow-sm">
+      <span class="text-xs text-muted font-medium uppercase tracking-wide">Selesai</span>
+      <span id="cSelesai" class="text-3xl font-bold text-sage">0</span>
+    </div>
+  </div>
+</div>
+
+<!-- FILTER BAR -->
+<div class="max-w-7xl mx-auto px-4 py-3">
+  <div class="bg-white border border-border rounded-xl p-3 flex flex-wrap gap-2 items-center shadow-sm">
+    <input id="fSearch" oninput="renderTable()" type="text" placeholder="🔍 Cari judul, mapel, deskripsi..." class="flex-1 min-w-[180px] text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/40" />
+    <select id="fMapel" onchange="renderTable()" class="text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/40 bg-white">
+      <option value="">Semua Mapel</option>
+    </select>
+    <select id="fStatus" onchange="renderTable()" class="text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/40 bg-white">
+      <option value="">Semua Status</option>
+      <option>Belum</option><option>Proses</option><option>Selesai</option>
+    </select>
+    <select id="fPrioritas" onchange="renderTable()" class="text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-accent/40 bg-white">
+      <option value="">Semua Prioritas</option>
+      <option>Tinggi</option><option>Sedang</option><option>Rendah</option>
+    </select>
+    <button onclick="exportCSV()" class="text-sm bg-sage hover:bg-green-700 text-white font-semibold px-4 py-2 rounded-lg transition">⬇ Export CSV</button>
+  </div>
+</div>
+
+<!-- TABLE -->
+<div class="max-w-7xl mx-auto px-4 pb-4">
+  <div class="bg-white border border-border rounded-xl shadow-sm table-wrap">
+    <table class="w-full text-sm border-collapse">
+      <thead>
+        <tr class="bg-gray-50 border-b border-border text-xs text-muted uppercase tracking-wide">
+          <th class="px-3 py-3 text-left">No</th>
+          <th class="px-3 py-3 text-left">Mata Pelajaran</th>
+          <th class="px-3 py-3 text-left">Judul Tugas</th>
+          <th class="px-3 py-3 text-left">Deskripsi</th>
+          <th class="px-3 py-3 text-left">Deadline</th>
+          <th class="px-3 py-3 text-left">Countdown</th>
+          <th class="px-3 py-3 text-left">Prioritas</th>
+          <th class="px-3 py-3 text-left">Status</th>
+          <th class="px-3 py-3 text-center">Notif</th>
+          <th class="px-3 py-3 text-left">Dibuat</th>
+          <th class="px-3 py-3 text-center">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+    <div id="emptyState" class="hidden flex flex-col items-center justify-center py-16 text-muted">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-16 h-16 mb-3 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+      <p class="text-sm font-medium">Tidak ada tugas ditemukan</p>
+      <p class="text-xs mt-1">Coba ubah filter atau tambah tugas baru</p>
+    </div>
+  </div>
+</div>
+
+<!-- JSON PREVIEW -->
+<div class="max-w-7xl mx-auto px-4 pb-8">
+  <div class="bg-white border border-border rounded-xl shadow-sm p-4">
+    <div class="flex items-center justify-between mb-2">
+      <span class="text-xs font-semibold text-muted uppercase tracking-wide">📋 JSON Preview (localStorage)</span>
+      <div class="flex gap-2">
+        <button onclick="copyJSON()" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium px-3 py-1.5 rounded-lg transition">Copy JSON</button>
+        <button onclick="importJSON()" class="text-xs bg-accent/10 hover:bg-accent/20 text-accent font-medium px-3 py-1.5 rounded-lg transition">Import JSON</button>
+      </div>
+    </div>
+    <pre id="jsonPreview" class="json-pre bg-gray-50 rounded-lg p-3 text-gray-700 border border-border"></pre>
+  </div>
+</div>
+
+<!-- SUBMIT EVENT SECTION -->
+<div id="eventSection" class="hidden max-w-7xl mx-auto px-4 pb-8">
+  <div class="bg-white border border-border rounded-2xl shadow-sm p-6">
+    <div class="mb-5">
+      <h2 class="text-lg font-bold text-gray-800">🗓 Daftarkan Event Kamu</h2>
+      <p class="text-sm text-muted mt-1">Data akan langsung tercatat di spreadsheet kami</p>
+    </div>
+    <form id="eventForm" onsubmit="submitEvent(event)" novalidate class="flex flex-col gap-4">
+      <!-- Row 1 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Nama Event <span class="text-red-500">*</span></label>
+          <input id="evNama" type="text" maxlength="100" placeholder="Nama lengkap event" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Penyelenggara <span class="text-red-500">*</span></label>
+          <input id="evPenyelenggara" type="text" placeholder="Nama organisasi / komunitas" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+      </div>
+      <!-- Row 2 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Kategori <span class="text-red-500">*</span></label>
+          <select id="evKategori" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 bg-white">
+            <option value="">Pilih kategori</option>
+            <option>Seminar</option><option>Workshop</option><option>Lomba</option>
+            <option>Webinar</option><option>Festival</option><option>Pameran</option>
+            <option>Konser</option><option>Olahraga</option><option>Lainnya</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Lokasi <span class="text-red-500">*</span></label>
+          <input id="evLokasi" type="text" placeholder="Contoh: Gedung Rektorat / Online" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+      </div>
+      <!-- Row 3 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Tanggal Mulai <span class="text-red-500">*</span></label>
+          <input id="evMulai" type="date" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Tanggal Selesai <span class="text-red-500">*</span></label>
+          <input id="evSelesai" type="date" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+      </div>
+      <!-- Row 4 -->
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Deskripsi <span class="text-red-500">*</span></label>
+        <textarea id="evDeskripsi" rows="4" maxlength="500" placeholder="Deskripsi singkat event (min. 20 karakter)..." oninput="updateCharCounter()" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 resize-none"></textarea>
+        <span id="descCounter" class="text-xs text-muted self-end">0/500</span>
+      </div>
+      <!-- Row 5 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Kontak Email <span class="text-red-500">*</span></label>
+          <input id="evEmail" type="email" placeholder="email@domain.com" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Kontak WhatsApp</label>
+          <input id="evWA" type="tel" placeholder="08xxxxxxxxxx" pattern="^08[0-9]{8,11}$" class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+      </div>
+      <!-- Row 6 -->
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Link Pendaftaran</label>
+        <input id="evLink" type="url" placeholder="https://..." class="ev-input border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+      </div>
+      <!-- Submit -->
+      <button id="evSubmitBtn" type="submit" class="w-full bg-accent hover:bg-orange-600 text-white font-semibold py-2.5 rounded-xl transition text-sm flex items-center justify-center gap-2">
+        Kirim Data Event
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div id="toastContainer" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+<!-- ADD/EDIT MODAL -->
+<div id="taskModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40 px-4">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-border">
+      <h2 id="modalTitle" class="text-base font-bold text-gray-800">Tambah Tugas</h2>
+      <button onclick="closeModal()" class="text-muted hover:text-gray-700 text-xl leading-none">&times;</button>
+    </div>
+    <form id="taskForm" onsubmit="saveTask(event)" class="px-6 py-4 flex flex-col gap-4">
+      <input type="hidden" id="editId" />
+      <div class="grid grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1 col-span-2 sm:col-span-1">
+          <label class="text-xs font-semibold text-gray-600">Mata Pelajaran <span class="text-red-500">*</span></label>
+          <input id="fMapelInput" list="mapelList" type="text" required placeholder="e.g. Matematika" class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+          <datalist id="mapelList">
+            <option>Matematika</option><option>Bahasa Indonesia</option><option>Bahasa Inggris</option>
+            <option>Fisika</option><option>Kimia</option><option>Biologi</option>
+            <option>Sejarah</option><option>Geografi</option><option>Ekonomi</option>
+            <option>PKN</option><option>PJOK</option><option>Seni Budaya</option><option>Informatika</option>
+          </datalist>
+        </div>
+        <div class="flex flex-col gap-1 col-span-2 sm:col-span-1">
+          <label class="text-xs font-semibold text-gray-600">Deadline <span class="text-red-500">*</span></label>
+          <input id="fDeadline" type="date" required class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+        </div>
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Judul Tugas <span class="text-red-500">*</span></label>
+        <input id="fJudul" type="text" required placeholder="Judul tugas..." class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40" />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs font-semibold text-gray-600">Deskripsi</label>
+        <textarea id="fDeskripsi" rows="3" placeholder="Deskripsi opsional..." class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 resize-none"></textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Prioritas</label>
+          <select id="fPrioritasInput" class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 bg-white">
+            <option>Tinggi</option><option selected>Sedang</option><option>Rendah</option>
+          </select>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs font-semibold text-gray-600">Status</label>
+          <select id="fStatusInput" class="border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/40 bg-white">
+            <option selected>Belum</option><option>Proses</option><option>Selesai</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="text-xs font-semibold text-gray-600">Notifikasi</label>
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input id="fNotif" type="checkbox" class="sr-only peer" />
+          <div class="w-10 h-5 bg-gray-200 peer-focus:ring-2 peer-focus:ring-accent/40 rounded-full peer peer-checked:bg-accent transition-all after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+        </label>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="closeModal()" class="flex-1 border border-border text-gray-600 text-sm font-semibold py-2 rounded-lg hover:bg-gray-50 transition">Batal</button>
+        <button type="submit" class="flex-1 bg-accent hover:bg-orange-600 text-white text-sm font-semibold py-2 rounded-lg transition">Simpan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div id="detailModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40 px-4">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-border">
+      <h2 class="text-base font-bold text-gray-800">Detail Tugas</h2>
+      <button onclick="closeDetailModal()" class="text-muted hover:text-gray-700 text-xl leading-none">&times;</button>
+    </div>
+    <div id="detailContent" class="px-6 py-4 flex flex-col gap-3 text-sm"></div>
+    <div class="px-6 pb-5 flex gap-3">
+      <button id="detailEditBtn" class="flex-1 bg-accent hover:bg-orange-600 text-white text-sm font-semibold py-2 rounded-lg transition">✏ Edit</button>
+      <button id="detailDeleteBtn" class="flex-1 border border-red-300 text-red-600 text-sm font-semibold py-2 rounded-lg hover:bg-red-50 transition">🗑 Hapus</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const LS_KEY = 'tugasList';
+let tasks = [];
+
+function load() {
+  try { tasks = JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch { tasks = []; }
+}
+function save() {
+  localStorage.setItem(LS_KEY, JSON.stringify(tasks));
+  renderJSON();
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+function getDaysLeft(deadline) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const d = new Date(deadline + 'T00:00:00');
+  return Math.round((d - today) / 86400000);
+}
+
+function daysLabel(days, status) {
+  if (status === 'Selesai') return '';
+  if (days < 0) return `<span class="text-red-600 font-semibold text-xs">${Math.abs(days)} hari terlambat</span>`;
+  if (days === 0) return `<span class="text-orange-500 font-semibold text-xs">Hari ini!</span>`;
+  if (days <= 2) return `<span class="text-amber-600 font-semibold text-xs">${days} hari lagi</span>`;
+  return '';
+}
+
+function priorityOrder(p) { return {Tinggi:0,Sedang:1,Rendah:2}[p] ?? 3; }
+
+function pillStatus(s) {
+  const m = {Belum:'bg-red-100 text-red-800',Proses:'bg-yellow-100 text-yellow-800',Selesai:'bg-green-100 text-green-800'};
+  return `<span class="px-2 py-0.5 rounded-full text-xs font-semibold ${m[s]||''}">${s}</span>`;
+}
+function pillPrioritas(p) {
+  const m = {Tinggi:'bg-pink-100 text-pink-800',Sedang:'bg-purple-100 text-purple-800',Rendah:'bg-blue-100 text-blue-800'};
+  return `<span class="px-2 py-0.5 rounded-full text-xs font-semibold ${m[p]||''}">${p}</span>`;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  const [y,m,d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+function fmtDateTime(iso) {
+  if (!iso) return '-';
+  const dt = new Date(iso);
+  return dt.toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function getFiltered() {
+  const q = document.getElementById('fSearch').value.toLowerCase();
+  const fm = document.getElementById('fMapel').value;
+  const fs = document.getElementById('fStatus').value;
+  const fp = document.getElementById('fPrioritas').value;
+  return tasks
+    .filter(t => {
+      if (q && !`${t.judul}${t.mapel}${t.deskripsi}`.toLowerCase().includes(q)) return false;
+      if (fm && t.mapel !== fm) return false;
+      if (fs && t.status !== fs) return false;
+      if (fp && t.prioritas !== fp) return false;
+      return true;
+    })
+    .sort((a,b) => {
+      const pd = priorityOrder(a.prioritas) - priorityOrder(b.prioritas);
+      if (pd !== 0) return pd;
+      return a.deadline.localeCompare(b.deadline);
+    });
+}
+
+function renderTable() {
+  const filtered = getFiltered();
+  const tbody = document.getElementById('tableBody');
+  const empty = document.getElementById('emptyState');
+  if (filtered.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+    empty.classList.add('flex');
+  } else {
+    empty.classList.add('hidden');
+    empty.classList.remove('flex');
+    tbody.innerHTML = filtered.map(t => {
+      const days = getDaysLeft(t.deadline);
+      let rowClass = '';
+      if (t.status !== 'Selesai') {
+        if (days < 0) rowClass = 'overdue';
+        else if (days <= 2) rowClass = 'due-soon';
+      }
+      const statusOpts = ['Belum','Proses','Selesai'].map(s =>
+        `<option value="${s}" ${t.status===s?'selected':''}>${s}</option>`).join('');
+      return `<tr class="${rowClass} border-b border-border hover:bg-gray-50/60 transition cursor-pointer" onclick="openDetail('${t.id}')">
+        <td class="px-3 py-2.5 text-muted text-xs">${t.no}</td>
+        <td class="px-3 py-2.5 font-medium text-gray-700 whitespace-nowrap">${t.mapel}</td>
+        <td class="px-3 py-2.5 text-gray-800 max-w-[160px] truncate">${t.judul}</td>
+        <td class="px-3 py-2.5 text-muted max-w-[140px] truncate text-xs">${t.deskripsi||'-'}</td>
+        <td class="px-3 py-2.5 whitespace-nowrap">
+          <div class="text-xs text-gray-700">${fmtDate(t.deadline)}</div>
+          ${daysLabel(days, t.status)}
+        </td>
+        <td class="px-3 py-2.5 whitespace-nowrap">
+          ${t.status !== 'Selesai' && days >= 0
+            ? `<span id="cd_${t.id}" class="countdown countdown-ok">--:--:--</span>`
+            : `<span class="text-xs text-muted">—</span>`}
+        </td>
+        <td class="px-3 py-2.5">${pillPrioritas(t.prioritas)}</td>
+        <td class="px-3 py-2.5" onclick="event.stopPropagation()">
+          <select class="inline-status" onchange="quickStatus('${t.id}',this.value)">${statusOpts}</select>
+        </td>
+        <td class="px-3 py-2.5 text-center">${t.notif?'🔔':'—'}</td>
+        <td class="px-3 py-2.5 text-xs text-muted whitespace-nowrap">${fmtDateTime(t.waktuDibuat)}</td>
+        <td class="px-3 py-2.5 text-center whitespace-nowrap" onclick="event.stopPropagation()">
+          <button onclick="openEdit('${t.id}')" class="text-xs text-accent hover:underline mr-2">Edit</button>
+          <button onclick="deleteTask('${t.id}')" class="text-xs text-red-500 hover:underline">Hapus</button>
+        </td>
+      </tr>`;
+    }).join('');
+  }
+  renderSummary();
+  renderBell();
+  renderMapelFilter();
+}
+
+function renderSummary() {
+  document.getElementById('cTotal').textContent = tasks.length;
+  document.getElementById('cBelum').textContent = tasks.filter(t=>t.status==='Belum').length;
+  document.getElementById('cProses').textContent = tasks.filter(t=>t.status==='Proses').length;
+  document.getElementById('cSelesai').textContent = tasks.filter(t=>t.status==='Selesai').length;
+}
+
+function renderMapelFilter() {
+  const sel = document.getElementById('fMapel');
+  const cur = sel.value;
+  const mapels = [...new Set(tasks.map(t=>t.mapel))].sort();
+  sel.innerHTML = '<option value="">Semua Mapel</option>' + mapels.map(m=>`<option ${m===cur?'selected':''}>${m}</option>`).join('');
+}
+
+function renderJSON() {
+  const mapped = tasks.map(t=>({
+    No: t.no, Mata_Pelajaran: t.mapel, Judul_Tugas: t.judul,
+    Deskripsi: t.deskripsi, Deadline: t.deadline, Prioritas: t.prioritas,
+    Status: t.status, Notifikasi: t.notif, Waktu_Dibuat: t.waktuDibuat
+  }));
+  document.getElementById('jsonPreview').textContent = JSON.stringify(mapped, null, 2);
+}
+
+function renderBell() {
+  const count = tasks.filter(t => t.notif && t.status !== 'Selesai' && getDaysLeft(t.deadline) <= 3).length;
+  const badge = document.getElementById('bellBadge');
+  if (count > 0) {
+    badge.textContent = count;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+  // Notif panel list
+  const relevant = tasks
+    .filter(t => t.notif && t.status !== 'Selesai')
+    .sort((a,b) => a.deadline.localeCompare(b.deadline));
+  const list = document.getElementById('notifList');
+  if (relevant.length === 0) {
+    list.innerHTML = '<div class="px-4 py-6 text-center text-xs text-muted">Tidak ada notifikasi aktif</div>';
+  } else {
+    list.innerHTML = relevant.map(t => {
+      const days = getDaysLeft(t.deadline);
+      return `<div class="px-4 py-3 hover:bg-gray-50 cursor-pointer transition" onclick="closeNotifPanel();openDetail('${t.id}')">
+        <div class="font-semibold text-xs text-gray-800">${t.mapel} — ${t.judul}</div>
+        <div class="text-xs text-muted mt-0.5">${fmtDate(t.deadline)} · ${days < 0 ? `<span class='text-red-500'>${Math.abs(days)} hari terlambat</span>` : days === 0 ? `<span class='text-orange-500'>Hari ini!</span>` : `<span class='text-amber-600'>${days} hari lagi</span>`}</div>
+      </div>`;
+    }).join('');
+  }
+}
+</script>
+
+<script>
+// ── CRUD ───────────────────────────────────────────────────────────────────
+function renumber() { tasks.forEach((t,i) => t.no = i+1); }
+
+function saveTask(e) {
+  e.preventDefault();
+  const id = document.getElementById('editId').value;
+  const data = {
+    mapel: document.getElementById('fMapelInput').value.trim(),
+    judul: document.getElementById('fJudul').value.trim(),
+    deskripsi: document.getElementById('fDeskripsi').value.trim(),
+    deadline: document.getElementById('fDeadline').value,
+    prioritas: document.getElementById('fPrioritasInput').value,
+    status: document.getElementById('fStatusInput').value,
+    notif: document.getElementById('fNotif').checked,
+  };
+  if (id) {
+    const idx = tasks.findIndex(t=>t.id===id);
+    if (idx > -1) tasks[idx] = {...tasks[idx], ...data};
+    showToast('Tugas diperbarui ✓', 'green');
+  } else {
+    tasks.push({ id: genId(), no: tasks.length+1, waktuDibuat: new Date().toISOString(), ...data });
+    renumber();
+    showToast('Tugas ditambahkan ✓', 'green');
+  }
+  save(); closeModal(); renderTable();
+}
+
+function deleteTask(id) {
+  if (!confirm('Hapus tugas ini?')) return;
+  tasks = tasks.filter(t=>t.id!==id);
+  renumber(); save(); renderTable();
+  showToast('Tugas dihapus', 'red');
+}
+
+function quickStatus(id, val) {
+  const t = tasks.find(t=>t.id===id);
+  if (t) { t.status = val; save(); renderTable(); showToast('Status diperbarui ✓', 'green'); }
+}
+
+// ── Modals ─────────────────────────────────────────────────────────────────
+function openAddModal() {
+  document.getElementById('editId').value = '';
+  document.getElementById('modalTitle').textContent = 'Tambah Tugas';
+  document.getElementById('taskForm').reset();
+  document.getElementById('fPrioritasInput').value = 'Sedang';
+  document.getElementById('fStatusInput').value = 'Belum';
+  document.getElementById('taskModal').classList.remove('hidden');
+}
+
+function openEdit(id) {
+  const t = tasks.find(t=>t.id===id);
+  if (!t) return;
+  document.getElementById('editId').value = t.id;
+  document.getElementById('modalTitle').textContent = 'Edit Tugas';
+  document.getElementById('fMapelInput').value = t.mapel;
+  document.getElementById('fDeadline').value = t.deadline;
+  document.getElementById('fJudul').value = t.judul;
+  document.getElementById('fDeskripsi').value = t.deskripsi||'';
+  document.getElementById('fPrioritasInput').value = t.prioritas;
+  document.getElementById('fStatusInput').value = t.status;
+  document.getElementById('fNotif').checked = t.notif;
+  document.getElementById('taskModal').classList.remove('hidden');
+  closeDetailModal();
+}
+
+function closeModal() { document.getElementById('taskModal').classList.add('hidden'); }
+
+function openDetail(id) {
+  const t = tasks.find(t=>t.id===id);
+  if (!t) return;
+  const days = getDaysLeft(t.deadline);
+  document.getElementById('detailContent').innerHTML = `
+    <div class="flex gap-2 flex-wrap">${pillStatus(t.status)} ${pillPrioritas(t.prioritas)}</div>
+    <div><span class="text-xs text-muted">Mata Pelajaran</span><div class="font-semibold text-gray-800">${t.mapel}</div></div>
+    <div><span class="text-xs text-muted">Judul Tugas</span><div class="font-semibold text-gray-800">${t.judul}</div></div>
+    ${t.deskripsi?`<div><span class="text-xs text-muted">Deskripsi</span><div class="text-gray-700">${t.deskripsi}</div></div>`:''}
+    <div><span class="text-xs text-muted">Deadline</span>
+      <div class="font-semibold text-gray-800">${fmtDate(t.deadline)} ${daysLabel(days, t.status)}</div>
+    </div>
+    <div><span class="text-xs text-muted">Notifikasi</span><div>${t.notif?'🔔 Aktif':'— Nonaktif'}</div></div>
+    <div><span class="text-xs text-muted">Dibuat</span><div class="text-gray-600">${fmtDateTime(t.waktuDibuat)}</div></div>
+  `;
+  document.getElementById('detailEditBtn').onclick = () => openEdit(id);
+  document.getElementById('detailDeleteBtn').onclick = () => { closeDetailModal(); deleteTask(id); };
+  document.getElementById('detailModal').classList.remove('hidden');
+}
+
+function closeDetailModal() { document.getElementById('detailModal').classList.add('hidden'); }
+
+// ── Notification Panel ─────────────────────────────────────────────────────
+function toggleNotifPanel() {
+  document.getElementById('notifPanel').classList.toggle('hidden');
+}
+function closeNotifPanel() {
+  document.getElementById('notifPanel').classList.add('hidden');
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+function showToast(msg, color='green') {
+  const colors = {green:'bg-green-600',red:'bg-red-500',blue:'bg-blue-600',orange:'bg-orange-500'};
+  const el = document.createElement('div');
+  el.className = `toast pointer-events-auto ${colors[color]||colors.green} text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg`;
+  el.textContent = msg;
+  document.getElementById('toastContainer').appendChild(el);
+  setTimeout(() => el.remove(), 2500);
+}
+
+// ── Export CSV ─────────────────────────────────────────────────────────────
+function exportCSV() {
+  const BOM = '\uFEFF';
+  const headers = ['No','Mata Pelajaran','Judul Tugas','Deskripsi','Deadline','Prioritas','Status','Notifikasi','Waktu Dibuat'];
+  const rows = tasks.map(t => [
+    t.no, t.mapel, t.judul, t.deskripsi||'', t.deadline,
+    t.prioritas, t.status, t.notif?'Ya':'Tidak', t.waktuDibuat
+  ].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+  const csv = BOM + [headers.map(h=>`"${h}"`).join(','), ...rows].join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `tugas_sekolah_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV diekspor ✓', 'blue');
+}
+
+// ── Import JSON ────────────────────────────────────────────────────────────
+function importJSON() {
+  const raw = prompt('Paste JSON di sini:');
+  if (!raw) return;
+  try {
+    let arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) arr = [arr];
+    const mapped = arr.map(item => ({
+      id: item.id || genId(),
+      no: 0,
+      mapel: item.mapel || item.Mata_Pelajaran || '',
+      judul: item.judul || item.Judul_Tugas || '',
+      deskripsi: item.deskripsi || item.Deskripsi || '',
+      deadline: item.deadline || item.Deadline || '',
+      prioritas: item.prioritas || item.Prioritas || 'Sedang',
+      status: item.status || item.Status || 'Belum',
+      notif: item.notif !== undefined ? item.notif : (item.Notifikasi === true || item.Notifikasi === 'Ya'),
+      waktuDibuat: item.waktuDibuat || item.Waktu_Dibuat || new Date().toISOString()
+    }));
+    tasks.push(...mapped);
+    renumber(); save(); renderTable();
+    showToast(`${mapped.length} tugas diimpor ✓`, 'blue');
+  } catch {
+    showToast('Format JSON tidak valid', 'red');
+  }
+}
+
+// ── Copy JSON ──────────────────────────────────────────────────────────────
+function copyJSON() {
+  navigator.clipboard.writeText(document.getElementById('jsonPreview').textContent)
+    .then(() => showToast('JSON disalin ✓', 'blue'))
+    .catch(() => showToast('Gagal menyalin', 'red'));
+}
+
+// ── Notification System ────────────────────────────────────────────────────
+const NOTIF_LS_KEY = 'notifSent';
+const TRIGGER_DAYS = [7, 3, 1, 0];
+
+function getNotifSent() {
+  try { return JSON.parse(localStorage.getItem(NOTIF_LS_KEY)) || {}; } catch { return {}; }
+}
+function saveNotifSent(obj) { localStorage.setItem(NOTIF_LS_KEY, JSON.stringify(obj)); }
+function notifKeyFor(taskId, days) {
+  return `${taskId}_d${days}_${new Date().toISOString().slice(0, 10)}`;
+}
+
+const NOTIF_META = {
+  7: { title: '📅 Pengingat Tugas', label: '7 hari lagi' },
+  3: { title: '⚠️ Tugas Mendekat',  label: '3 hari lagi' },
+  1: { title: '🔔 Deadline Besok',  label: 'Besok!'      },
+  0: { title: '🚨 Deadline Hari Ini', label: 'Hari ini!' }
+};
+
+function fireScheduledNotifs() {
+  if (Notification.permission !== 'granted') return;
+  const sent = getNotifSent();
+  let changed = false;
+  tasks.forEach(t => {
+    if (!t.notif || t.status === 'Selesai' || !t.deadline) return;
+    const days = getDaysLeft(t.deadline);
+    if (!TRIGGER_DAYS.includes(days)) return;
+    const key = notifKeyFor(t.id, days);
+    if (sent[key]) return;
+    const meta = NOTIF_META[days];
+    new Notification(`${meta.title}: ${t.judul}`, {
+      body: `${t.mapel} — Deadline: ${t.deadline} (${meta.label})`,
+      tag: key,
+      requireInteraction: days <= 1
+    });
+    sent[key] = true;
+    changed = true;
+  });
+  if (changed) saveNotifSent(sent);
+}
+
+function initPushNotif() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') {
+    fireScheduledNotifs();
+  } else if (Notification.permission !== 'denied') {
+    Notification.requestPermission().then(p => { if (p === 'granted') fireScheduledNotifs(); });
+  }
+  // Re-check every 30 min while tab is open
+  setInterval(fireScheduledNotifs, 30 * 60 * 1000);
+}
+
+// ── Service Worker Registration ────────────────────────────────────────────
+async function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    // Listen for messages from SW
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data && e.data.type === 'REQUEST_TASKS') {
+        e.ports[0].postMessage({ tasks, notifSent: getNotifSent() });
+      }
+      if (e.data && e.data.type === 'UPDATE_NOTIF_SENT') {
+        saveNotifSent(e.data.notifSent);
+      }
+    });
+    // Periodic Background Sync (Chrome/Android, requires HTTPS)
+    if ('periodicSync' in reg) {
+      try {
+        const status = await navigator.permissions.query({ name: 'periodic-background-sync' });
+        if (status.state === 'granted') {
+          await reg.periodicSync.register('check-deadlines', { minInterval: 60 * 60 * 1000 });
+        }
+      } catch (_) { /* not supported */ }
+    }
+    // Trigger manual check via SW on page load
+    const sw = reg.active || reg.installing || reg.waiting;
+    if (sw) sw.postMessage({ type: 'CHECK_DEADLINES' });
+  } catch (err) {
+    console.warn('SW registration failed:', err);
+  }
+}
+
+// ── Countdown Timer ────────────────────────────────────────────────────────
+function fmtCountdown(ms) {
+  if (ms <= 0) return null;
+  const totalSec = Math.floor(ms / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h >= 24) {
+    const d = Math.floor(h / 24);
+    const rh = h % 24;
+    return `${d}h ${String(rh).padStart(2,'0')}j ${String(m).padStart(2,'0')}m`;
+  }
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function tickCountdowns() {
+  const now = Date.now();
+  tasks.forEach(t => {
+    if (t.status === 'Selesai' || !t.deadline) return;
+    const el = document.getElementById(`cd_${t.id}`);
+    if (!el) return;
+    const deadlineMs = new Date(t.deadline + 'T23:59:59').getTime();
+    const diff = deadlineMs - now;
+    const days = getDaysLeft(t.deadline);
+    if (diff <= 0) {
+      el.textContent = 'Lewat!';
+      el.className = 'countdown countdown-critical countdown-blink';
+    } else {
+      const txt = fmtCountdown(diff);
+      el.textContent = txt;
+      if (days === 0) {
+        el.className = 'countdown countdown-critical countdown-blink';
+      } else if (days <= 3) {
+        el.className = 'countdown countdown-warn';
+      } else {
+        el.className = 'countdown countdown-ok';
+      }
+    }
+  });
+}
+
+// ── Keyboard & Click-outside ───────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal(); closeDetailModal(); closeNotifPanel(); }
+});
+document.getElementById('taskModal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+document.getElementById('detailModal').addEventListener('click', function(e) {
+  if (e.target === this) closeDetailModal();
+});
+document.addEventListener('click', e => {
+  const panel = document.getElementById('notifPanel');
+  const bell = document.getElementById('bellBtn');
+  if (!panel.classList.contains('hidden') && !panel.contains(e.target) && !bell.contains(e.target)) {
+    closeNotifPanel();
+  }
+});
+
+// ── Init ───────────────────────────────────────────────────────────────────
+load();
+renderTable();
+renderJSON();
+initPushNotif();
+registerSW();
+// Start countdown ticker — every second
+setInterval(tickCountdowns, 1000);
+tickCountdowns();
+
+// ── Submit Event ───────────────────────────────────────────────────────────
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz08tgy6jvE1CENK7Um9HuLrIUDdtUgUAKxjlXIj9tzs6Thw-fNoD-JpxZTbM-yprl0_w/exec";
+
+function toggleEventForm() {
+  const sec = document.getElementById('eventSection');
+  sec.classList.toggle('hidden');
+  if (!sec.classList.contains('hidden')) {
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // set min date for tanggal mulai
+    const today = new Date().toISOString().slice(0, 10);
+    document.getElementById('evMulai').min = today;
+  }
+}
+
+document.getElementById('evMulai').addEventListener('change', function () {
+  const selesai = document.getElementById('evSelesai');
+  selesai.min = this.value;
+  if (selesai.value && selesai.value < this.value) selesai.value = this.value;
+});
+
+function updateCharCounter() {
+  const val = document.getElementById('evDeskripsi').value.length;
+  const counter = document.getElementById('descCounter');
+  counter.textContent = `${val}/500`;
+  counter.style.color = val > 450 ? '#e85d2f' : '';
+}
+
+function validateEventForm(data) {
+  const errors = [];
+  if (!data.namaEvent) errors.push({ field: 'evNama', msg: 'Nama event wajib diisi' });
+  if (!data.penyelenggara) errors.push({ field: 'evPenyelenggara', msg: 'Penyelenggara wajib diisi' });
+  if (!data.kategori) errors.push({ field: 'evKategori', msg: 'Pilih kategori event' });
+  if (!data.deskripsi || data.deskripsi.length < 20) errors.push({ field: 'evDeskripsi', msg: 'Deskripsi minimal 20 karakter' });
+  if (!data.tanggalMulai) errors.push({ field: 'evMulai', msg: 'Tanggal mulai wajib diisi' });
+  if (!data.tanggalSelesai) errors.push({ field: 'evSelesai', msg: 'Tanggal selesai wajib diisi' });
+  if (data.tanggalMulai && data.tanggalSelesai && data.tanggalSelesai < data.tanggalMulai)
+    errors.push({ field: 'evSelesai', msg: 'Tanggal selesai harus setelah tanggal mulai' });
+  if (!data.lokasi) errors.push({ field: 'evLokasi', msg: 'Lokasi wajib diisi' });
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!data.kontakEmail || !emailRegex.test(data.kontakEmail))
+    errors.push({ field: 'evEmail', msg: 'Format email tidak valid' });
+  if (data.kontakWA && !/^08[0-9]{8,11}$/.test(data.kontakWA))
+    errors.push({ field: 'evWA', msg: 'Format WA: 08xxxxxxxxxx (10-13 digit)' });
+  if (data.linkPendaftaran && !data.linkPendaftaran.startsWith('http'))
+    errors.push({ field: 'evLink', msg: 'Link harus diawali https://' });
+  return errors;
+}
+
+function showFormErrors(errors) {
+  document.querySelectorAll('.field-error').forEach(el => el.remove());
+  document.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
+  errors.forEach(({ field, msg }) => {
+    const input = document.getElementById(field);
+    if (!input) return;
+    input.classList.add('input-error');
+    const errEl = document.createElement('p');
+    errEl.className = 'field-error text-red-500 text-xs mt-1';
+    errEl.textContent = msg;
+    input.parentNode.appendChild(errEl);
+  });
+  const first = document.getElementById(errors[0].field);
+  if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function setSubmitState(state) {
+  const btn = document.getElementById('evSubmitBtn');
+  const states = {
+    default:  { text: 'Kirim Data Event',      cls: 'bg-accent hover:bg-orange-600',   disabled: false },
+    loading:  { text: 'Mengirim...',            cls: 'bg-gray-400 cursor-not-allowed',  disabled: true  },
+    success:  { text: '✓ Berhasil Dikirim!',   cls: 'bg-green-600 cursor-not-allowed', disabled: true  },
+    error:    { text: 'Gagal, Coba Lagi',       cls: 'bg-red-500 hover:bg-red-600',     disabled: false }
+  };
+  const s = states[state] || states.default;
+  btn.className = `w-full ${s.cls} text-white font-semibold py-2.5 rounded-xl transition text-sm flex items-center justify-center gap-2`;
+  btn.disabled = s.disabled;
+  btn.innerHTML = state === 'loading'
+    ? `<svg class="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> Mengirim...`
+    : s.text;
+}
+
+function showConfirmDialog(payload) {
+  return confirm(
+    `Konfirmasi data event:\n\n` +
+    `Event: ${payload.namaEvent}\n` +
+    `Penyelenggara: ${payload.penyelenggara}\n` +
+    `Tanggal: ${payload.tanggalMulai} s/d ${payload.tanggalSelesai}\n` +
+    `Lokasi: ${payload.lokasi}\n\n` +
+    `Kirim data ini?`
+  );
+}
+
+async function submitEvent(e) {
+  e.preventDefault();
+  // clear previous errors
+  document.querySelectorAll('.field-error').forEach(el => el.remove());
+  document.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
+
+  const payload = {
+    namaEvent:        document.getElementById('evNama').value.trim(),
+    penyelenggara:    document.getElementById('evPenyelenggara').value.trim(),
+    kategori:         document.getElementById('evKategori').value,
+    deskripsi:        document.getElementById('evDeskripsi').value.trim(),
+    tanggalMulai:     document.getElementById('evMulai').value,
+    tanggalSelesai:   document.getElementById('evSelesai').value,
+    lokasi:           document.getElementById('evLokasi').value.trim(),
+    linkPendaftaran:  document.getElementById('evLink').value.trim(),
+    kontakEmail:      document.getElementById('evEmail').value.trim(),
+    kontakWA:         document.getElementById('evWA').value.trim(),
+    statusVerifikasi: 'Pending'
+  };
+
+  const errors = validateEventForm(payload);
+  if (errors.length > 0) { showFormErrors(errors); return; }
+  if (!showConfirmDialog(payload)) return;
+
+  setSubmitState('loading');
+  try {
+    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const result = await res.json();
+    if (result.success) {
+      setSubmitState('success');
+      showToast(`🎉 Event berhasil didaftarkan! ID: #${result.id}`, 'green');
+      setTimeout(() => {
+        document.getElementById('eventForm').reset();
+        updateCharCounter();
+        setSubmitState('default');
+        document.getElementById('eventSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 3000);
+    } else {
+      throw new Error(result.error || 'Unknown error');
+    }
+  } catch (err) {
+    setSubmitState('error');
+    showToast('❌ Gagal mengirim data. Periksa koneksi dan coba lagi.', 'red');
+    console.error('Submit error:', err);
+    setTimeout(() => setSubmitState('default'), 3000);
+  }
+}
+</script>
+
+<footer>
+  <div id="mainFooter">
+    <p>© 2025 Sistem Pengingat Tugas Sekolah</p>
+    <a href="/login.html" id="staffLoginLink">Portal Staff</a>
+  </div>
+</footer>
+
+<script src="/shared/api.js"></script>
+<script src="/shared/auth.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function checkStaffSession() {
+  var session = getSession();
+  var link = document.getElementById('staffLoginLink');
+  var headerBtn = document.getElementById('headerLoginBtn');
+  var headerLabel = document.getElementById('headerLoginLabel');
+
+  if (!session) return;
+
+  var shortName = session.namaLengkap.split(' ').slice(0, 2).join(' ');
+  var dashUrl = session.role === 'admin' ? '/admin/index.html' : '/guru/index.html';
+
+  if (link) {
+    link.textContent = '← ' + shortName + ' (' + session.role + ')';
+    link.href = dashUrl;
+    link.title = 'Kembali ke dashboard';
+    link.style.color = '#8a8070';
+  }
+
+  if (headerBtn && headerLabel) {
+    headerLabel.textContent = shortName + ' → Dashboard';
+    headerBtn.href = dashUrl;
+    headerBtn.title = 'Kembali ke dashboard';
+  }
+});
+</script>
+</body>
+</html>
